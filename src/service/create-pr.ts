@@ -2,7 +2,7 @@ import type { CodeRepo } from "../model/code-repo.ts";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Paths } from "../config.ts";
-import { addTrailers, push } from "../infra/git.ts";
+import { push } from "../infra/git.ts";
 import { gh } from "../infra/gh.ts";
 import { logger } from "../infra/log.ts";
 import { scopedPath } from "../model/code-repo.ts";
@@ -20,8 +20,8 @@ function readSummary(paths: Paths, upstream: string, issueNumber: number): strin
 }
 
 /**
- * Publishes a finished attempt: adds the fabrik trailer, pushes the branch and
- * opens a non-draft pull request. Returns its number.
+ * Publishes a finished attempt: pushes the branch and opens a non-draft pull
+ * request. Returns its number.
  *
  * Writes no state — the caller releases the slot into `waiting_for_ci`. A failure
  * throws and cleans nothing up: a pushed branch without a pull request is fine.
@@ -34,7 +34,6 @@ export async function createPR(
   worktree: Worktree,
 ): Promise<number> {
   const owner = worktree.fork.split("/")[0] ?? worktree.fork;
-  await addTrailers(owner, worktree);
   await push(worktree, worktree.branch);
 
   const summary = readSummary(paths, repo.upstream, issueNumber).trim();
