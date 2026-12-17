@@ -41,7 +41,7 @@ export async function createPR(
   const body = [
     summary === "" ? "(no summary provided)" : summary,
     "",
-    `Refs #${issueNumber}`,
+    `Closes #${issueNumber}`,
     "",
     `🤖 Opened by **${owner}**, an automated agent.`,
   ].join("\n");
