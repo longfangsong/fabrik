@@ -9,7 +9,7 @@ import { postReplies, runReview } from "../service/review.ts";
 import { probePrSituation } from "../service/probe-pr-situation.ts";
 import { claimSlot, releaseSlot, type ReleaseTo } from "./slots.ts";
 import { transition } from "./transition.ts";
-import { addTrailers, deleteBranch, push } from "../infra/git.ts";
+import { deleteBranch, push } from "../infra/git.ts";
 import { loadIssueDetail } from "../infra/issues.ts";
 import { defaultBranch, type Worktree } from "../infra/workspace.ts";
 import { tryRunProcess } from "../infra/spawn.ts";
@@ -154,7 +154,6 @@ async function runRepair(
     return "done";
   }
 
-  await addTrailers(botLogin, worktree);
   await push(worktree, branch);
   log.info("repair pushed", { pr: work.pr });
   return "waiting_for_ci";
@@ -201,7 +200,6 @@ async function runAnswerFeedback(
 
   const after = await gitHead(dir);
   if (after !== undefined && after !== before) {
-    await addTrailers(botLogin, worktree);
     try {
       await push(worktree, branch);
     } catch (error) {

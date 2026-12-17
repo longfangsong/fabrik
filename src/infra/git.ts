@@ -15,16 +15,6 @@ function git(args: string[], cwd: string): Promise<string> {
   });
 }
 
-export async function addTrailers(botLogin: string, worktree: Worktree): Promise<number> {
-  const base = worktree.base;
-  const count = Number.parseInt((await git(["rev-list", "--count", `upstream/${base}..HEAD`], worktree.dir)).trim(), 10) || 0;
-  if (count === 0) return 0;
-  const trailer = `Co-authored-by: ${botLogin} <${botLogin}@localhost>`;
-  const exec = `git log -1 --format=%B | grep -q "Co-authored-by: ${botLogin}" || git commit --amend --no-edit --trailer "${trailer}"`;
-  await git(["rebase", `upstream/${base}`, "--exec", exec], worktree.dir);
-  return count;
-}
-
 export async function push(worktree: Worktree, branch: string): Promise<void> {
   try {
     await git(["push", "--quiet", "--set-upstream", "origin", branch], worktree.dir);
