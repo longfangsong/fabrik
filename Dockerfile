@@ -15,7 +15,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-COPY tsconfig.json config.json ./
+COPY tsconfig.json ./
 COPY src ./src
 
 # pi is the coding agent runtime; pinned so image rebuilds are reproducible.

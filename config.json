@@ -3,5 +3,5 @@
   "maxPerRepo": 1,
   "maxGlobal": 3,
   "triageTimeoutMs": 120000,
-  "executeTimeoutMs": 600000
+  "executeTimeoutMs": 1800000
 }

@@ -73,6 +73,18 @@ docker run -d \
   ghcr.io/<you>/fabrik:main
 ```
 
+要自定义配置,把 `config.json` 放进 `/app/.fabrik/`(随状态卷持久化),或挂载到 `/app/config.json`,也可以用 `FABRIK_CONFIG` 指定路径;不提供配置文件时全部使用内置默认值。例如:
+
+```sh
+docker run -d \
+  -e TOKEN=*** \
+  -v fabrik-state:/app/.fabrik \
+  -v ./config.json:/app/config.json:ro \
+  -v ./pi-config:/pi-config:ro \
+  --restart unless-stopped \
+  ghcr.io/<you>/fabrik:main
+```
+
 登记仓库(状态在 volume 里,只需做一次):
 
 ```sh
@@ -86,15 +98,21 @@ docker run --rm -v fabrik-state:/app/.fabrik -e TOKEN=*** \
 
 ## 配置
 
-仓库根目录的 `config.json`(构建时烧进镜像):
+用户配置文件不会烧进镜像。按以下顺序查找(找到即用):
+
+1. 环境变量 `FABRIK_CONFIG` 指定的文件路径
+2. `.fabrik/config.json`(本地开发或容器状态卷内)
+3. 仓库根目录的 `config.json`(本地开发默认值,容器内可挂载到 `/app/config.json`)
+
+找不到任何配置文件时使用内置默认值:
 
 | 字段 | 默认 | 说明 |
 |---|---|---|
 | `pollIntervalMs` | 180000 | 轮询间隔 |
 | `maxPerRepo` | 1 | 单仓库并行 Work 上限 |
 | `maxGlobal` | 3 | 全局并行 Work 上限 |
-| `triageTimeoutMs` | 120000 | Triage 超时 |
-| `executeTimeoutMs` | 600000 | 执行体单次开工超时 |
+| `triageTimeoutMs` | 180000 | Triage 超时 |
+| `executeTimeoutMs` | 1800000 | 执行体单次开工超时 |
 
 ## CI
 
