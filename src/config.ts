@@ -44,11 +44,38 @@ function parseInterval(raw: Record<string, unknown>, key: string, fallback: numb
   return value;
 }
 
+/**
+ * Reads user configuration from the first available location:
+ *   1. $FABRIK_CONFIG (explicit file path)
+ *   2. .fabrik/config.json (persists with the state volume in Docker)
+ *   3. config.json in the project root (handy for local development / bind mounts)
+ * If none exists, all settings fall back to their built-in defaults.
+ */
+async function readUserConfig(root: string): Promise<Record<string, unknown>> {
+  const explicit = process.env.FABRIK_CONFIG;
+  const candidates: { file: string; required: boolean }[] = [];
+  if (explicit !== undefined && explicit !== "") {
+    candidates.push({ file: path.resolve(explicit), required: true });
+  }
+  candidates.push({ file: path.join(root, ".fabrik", "config.json"), required: false });
+  candidates.push({ file: path.join(root, "config.json"), required: false });
+
+  for (const { file, required } of candidates) {
+    try {
+      return JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        if (required) fail(`config file not found: ${file}`);
+        continue;
+      }
+      throw error;
+    }
+  }
+  return {};
+}
+
 export async function loadConfig(root: string): Promise<Config> {
-  const raw = JSON.parse(await readFile(path.join(root, "config.json"), "utf8")) as Record<
-    string,
-    unknown
-  >;
+  const raw = await readUserConfig(root);
 
   const maxPerRepoRaw = raw["maxPerRepo"] ?? 1;
   if (typeof maxPerRepoRaw !== "number" || !Number.isInteger(maxPerRepoRaw) || maxPerRepoRaw < 1)
