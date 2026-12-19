@@ -2,7 +2,7 @@ import type { CodeRepo } from "../model/code-repo.ts";
 import { scopedPath } from "../model/code-repo.ts";
 import type { Feedback } from "../model/feedback.ts";
 import { renderIssue, type IssueDetail } from "../model/issue.ts";
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { extractJson, runAgent } from "../infra/agent.ts";
 import { clearSession, sessionArgs, sessionAvailable } from "../infra/session.ts";
@@ -65,12 +65,14 @@ function buildFullPrompt(
 }
 
 /** Incremental round: the Session already holds the issue, the pull request and earlier feedback. */
-function buildIncrementalPrompt(feedback: Feedback[]): string {
+function buildIncrementalPrompt(feedback: Feedback[], resultPath: string): string {
   return [
     "Respond to the new feedback below.",
     "",
     "## New feedback",
     renderFeedback(feedback),
+    "",
+    `Result file: ${resultPath}`,
     "",
     RULES,
     "",
@@ -94,11 +96,13 @@ export async function runReview(
   mkdirSync(path.dirname(resultPath), { recursive: true });
   const logFile = scopedPath(paths.logs, repo.upstream, `review-${pr}.jsonl`);
   mkdirSync(path.dirname(logFile), { recursive: true });
+  // A result left over from an earlier round must not be read as this round's.
+  rmSync(resultPath, { force: true });
 
   const continuing = sessionAvailable(paths, repo.upstream, number, worktree.dir);
   if (!continuing) clearSession(paths, repo.upstream, number);
   const prompt = continuing
-    ? buildIncrementalPrompt(feedback)
+    ? buildIncrementalPrompt(feedback, resultPath)
     : buildFullPrompt(repo, number, pr, detail, feedback, worktree, resultPath);
   log.info("reviewing", { pr, session: continuing });
 

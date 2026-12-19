@@ -4,7 +4,7 @@ import { scopedPath } from "../model/code-repo.ts";
 import { runAgent } from "../infra/agent.ts";
 import { clearSession, sessionArgs, sessionAvailable } from "../infra/session.ts";
 import { commitCount } from "../infra/git.ts";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { Paths } from "../config.ts";
 import type { Worktree } from "../infra/workspace.ts";
@@ -50,9 +50,11 @@ function buildPrompt(
 }
 
 /** Incremental round: the Session already holds the repo, the issue and earlier turns. */
-function buildIncrementalPrompt(note: string | undefined): string {
+function buildIncrementalPrompt(note: string | undefined, resultPath: string): string {
   return [
     note ?? "Continue working on this issue.",
+    "",
+    `Result file: ${resultPath}`,
     "",
     RULES,
     "",
@@ -74,13 +76,15 @@ export async function execute(
   mkdirSync(path.dirname(resultPath), { recursive: true });
   const logFile = scopedPath(paths.logs, repo.upstream, `exec-${number}.jsonl`);
   mkdirSync(path.dirname(logFile), { recursive: true });
+  // A result left over from an earlier round must not be read as this round's.
+  rmSync(resultPath, { force: true });
 
   // One attempt per call. Retrying a red pull request belongs to the tick loop (which has no
   // round cap); retrying a failed agent run inside one call is not our business anymore.
   const continuing = sessionAvailable(paths, repo.upstream, number, worktree.dir);
   if (!continuing) clearSession(paths, repo.upstream, number);
   const prompt = continuing
-    ? buildIncrementalPrompt(initialNote)
+    ? buildIncrementalPrompt(initialNote, resultPath)
     : buildPrompt(repo, number, detail, context, resultPath, initialNote);
   log.info("executing", { number, repair: initialNote !== undefined, session: continuing });
 
