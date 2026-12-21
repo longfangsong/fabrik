@@ -93,11 +93,15 @@ export async function runReview(
   worktree: Worktree,
 ): Promise<ReviewOutcome> {
   const resultPath = scopedPath(path.join(paths.root, "results"), repo.upstream, `pr-${pr}-review.json`);
+  // A Session continued from an earlier execute round may still write to the
+  // Work's original result file, so accept either location for this round.
+  const workResultPath = scopedPath(path.join(paths.root, "results"), repo.upstream, `${number}.json`);
   mkdirSync(path.dirname(resultPath), { recursive: true });
   const logFile = scopedPath(paths.logs, repo.upstream, `review-${pr}.jsonl`);
   mkdirSync(path.dirname(logFile), { recursive: true });
-  // A result left over from an earlier round must not be read as this round's.
+  // Results left over from earlier rounds must not be read as this round's.
   rmSync(resultPath, { force: true });
+  rmSync(workResultPath, { force: true });
 
   const continuing = sessionAvailable(paths, repo.upstream, number, worktree.dir);
   if (!continuing) clearSession(paths, repo.upstream, number);
@@ -113,12 +117,15 @@ export async function runReview(
     return { status: "stuck", summary: "", replies: [] };
   }
 
-  let parsed: { status?: string; summary?: string; replies?: { id?: number; body?: string }[] } | undefined;
-  try {
-    parsed = extractJson<typeof parsed>(readFileSync(resultPath, "utf8"));
-  } catch {
-    parsed = undefined;
-  }
+  type RawResult = { status?: string; summary?: string; replies?: { id?: number; body?: string }[] };
+  const readResult = (file: string): RawResult | undefined => {
+    try {
+      return extractJson<RawResult>(readFileSync(file, "utf8"));
+    } catch {
+      return undefined;
+    }
+  };
+  const parsed = readResult(resultPath) ?? readResult(workResultPath);
 
   const replies = (parsed?.replies ?? [])
     .filter((reply): reply is { id: number; body: string } => typeof reply.id === "number" && typeof reply.body === "string")
