@@ -1,101 +1,42 @@
 import { mkdirSync } from "node:fs";
-import { loadConfig, loadPaths, type Config } from "./config.ts";
-import type { Paths } from "./config.ts";
-import { openDb } from "./infra/db.ts";
-import { configureLogs, logger } from "./infra/log.ts";
-
-const log = logger("main");
-import { parseArgs, runCli, type Args } from "./cli.ts";
-import { pollCodeRepo } from "./app/poll-code-repo.ts";
-import { prTick } from "./app/pr-tick.ts";
-import { dequeueTick } from "./app/pick-up-work.ts";
-import { needClarifyTick } from "./app/need-clarify-tick.ts";
-import { recoverInterrupted } from "./app/recover.ts";
-import { type CodeRepo } from "./model/code-repo.ts";
-import { configureGh, ghJson } from "./infra/gh.ts";
-import { probeRepo } from "./infra/workspace.ts";
-import { CodeRepoRepository } from "./infra/sqlite-code-repos.ts";
-import { WorkRepository as Works } from "./infra/sqlite-works.ts";
-import { sleep } from "./utils.ts";
+import { declareCodeRepo, removeCodeRepo } from "./application/code-repos.ts";
+import { runFactory } from "./application/index.ts";
+import { parseArgs } from "./cli.ts";
+import { loadConfig } from "./infra/config.ts";
+import { loadPaths } from "./infra/paths.ts";
+import { CodeRepoRepository } from "./infra/persistence/code-repos.ts";
+import { openDb } from "./infra/persistence/db.ts";
+import { WorkRepository } from "./infra/persistence/works.ts";
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const root = process.cwd();
-  const config: Config = await loadConfig(root);
+  const config = await loadConfig(root);
   const paths = loadPaths(root);
   mkdirSync(paths.work, { recursive: true });
 
   const db = openDb(paths.db);
-  if (args.command !== "run") {
-    runCli(args, db, paths);
-    return;
-  }
-
-  const works = new Works(db);
   const codeRepos = new CodeRepoRepository(db);
+  const upstream = args.operand ?? "";
 
-  let repos = codeRepos.list();
-  if (args.repoFilter !== undefined) {
-    repos = repos.filter((repo) => repo.upstream === args.repoFilter);
-    if (repos.length === 0) throw new Error(`repo ${args.repoFilter} is not declared`);
-  }
-  if (repos.length === 0) throw new Error("no code repo declared; use `repo add owner/name`");
-
-  configureLogs(paths.logs);
-  const token = process.env.TOKEN;
-  if (token === undefined || token === "") {
-    throw new Error("TOKEN is not set; start with `node --env-file=.fabrik/.env src/main.ts` and a TOKEN= line in that file");
-  }
-  configureGh(token);
-
-  const abort = new AbortController();
-  const stop = (): void => {
-    log.info("shutdown requested");
-    abort.abort();
-  };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
-
-  const botLogin = (await ghJson<{ login: string }>(["api", "user"])).login;
-  log.info("acting as", { botLogin });
-
-  const polled: CodeRepo[] = [];
-  for (const repo of repos) {
-    const probe = await probeRepo(repo);
-    if (probe.ok) polled.push(repo);
-    else log.error("repo unusable, not polling", { repo: repo.upstream, reason: probe.reason });
-  }
-  if (polled.length === 0) throw new Error("no usable repo after probing");
-
-  await recoverInterrupted(paths, works, codeRepos);
-
-  log.info("started", {
-    repos: polled.map((repo) => repo.upstream),
-    db: paths.db,
-  });
-
-  const inFlight = new Set<Promise<void>>();
-
-  try {
-    while (!abort.signal.aborted) {
-      for (const repo of polled) {
-        try {
-          await pollCodeRepo(repo, works);
-        } catch (error) {
-          log.error("polling failed for repo", { repo: repo.upstream, error: (error as Error).message });
-        }
-      }
-      await needClarifyTick(paths, works, codeRepos);
-      await dequeueTick(config, paths, works, codeRepos, botLogin, inFlight);
-      await prTick(config, paths, works, codeRepos, botLogin, inFlight);
-      await sleep(config.pollIntervalMs, abort.signal);
-    }
-  } finally {
-    if (inFlight.size > 0) {
-      log.info("waiting for in-flight work", { count: inFlight.size });
-      await Promise.allSettled([...inFlight]);
-    }
-    log.info("stopped");
+  switch (args.command) {
+    case "repo-add":
+      declareCodeRepo(codeRepos, upstream);
+      process.stdout.write(`declared ${upstream}\n`);
+      return;
+    case "repo-rm":
+      removeCodeRepo(codeRepos, paths, upstream);
+      process.stdout.write(`removed ${upstream} and its works\n`);
+      return;
+    case "run":
+      await runFactory({
+        config,
+        paths,
+        works: new WorkRepository(db),
+        codeRepos,
+        token: process.env.TOKEN,
+        repoFilter: args.repoFilter,
+      });
   }
 }
 

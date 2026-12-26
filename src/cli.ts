@@ -1,9 +1,4 @@
-// CLI 参数解析与 repo add/rm 子命令。
-import type { DatabaseSync } from "node:sqlite";
-import { rmSync } from "node:fs";
-import path from "node:path";
-import type { Paths } from "./config.ts";
-import { CodeRepoRepository } from "./infra/sqlite-code-repos.ts";
+// 命令行参数解析。
 
 export type Command = "run" | "repo-add" | "repo-rm";
 export type Args = { command: Command; operand: string | undefined; repoFilter: string | undefined };
@@ -38,18 +33,4 @@ export function parseArgs(argv: string[]): Args {
     }
   }
   return args;
-}
-
-export function runCli(args: Args, db: DatabaseSync, paths: Paths): void {
-  const upstream = args.operand ?? "";
-  if (!/^[^/\s]+\/[^/\s]+$/.test(upstream)) throw new Error(`"${upstream}" must look like owner/name`);
-  const codeRepos = new CodeRepoRepository(db);
-  if (args.command === "repo-add") {
-    codeRepos.declare(upstream);
-    process.stdout.write(`declared ${upstream}\n`);
-  } else {
-    codeRepos.remove(upstream);
-    rmSync(path.join(paths.sessions, ...upstream.split("/")), { recursive: true, force: true });
-    process.stdout.write(`removed ${upstream} and its works\n`);
-  }
 }

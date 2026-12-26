@@ -1,6 +1,6 @@
 # Fabrik
 
-一个自用的 AI Software Factory:监视若干 GitHub 仓库,对每条 issue 做 Triage(接还是不接),自动派 coding agent 修复并开 PR,然后对自己开的 PR 走完整个 review 循环。详见 [docs/prd/](docs/prd/) 与 [CONTEXT.md](CONTEXT.md)(领域词汇表)。
+一个自用的 AI Software Factory:监视若干 GitHub 仓库,对每条 issue 做 Triage(接还是不接),自动派 coding agent 修复并开 PR,然后对自己开的 PR 走完整个 review 循环。详见 [docs/prd/](docs/prd/) 与 [CONTEXT.md](CONTEXT.md)(领域词汇表);代码如何组织见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 运行要求
 
@@ -19,8 +19,9 @@ node --env-file=.fabrik/.env src/main.ts repo add owner/name
 # 启动 Factory(轮询 → Triage → 执行 → PR review 循环)
 npm start
 
-# 类型检查
+# 类型检查与测试
 npm run check
+npm test
 ```
 
 CLI:
@@ -116,4 +117,4 @@ docker run --rm -v fabrik-state:/app/.fabrik -e TOKEN=*** \
 
 ## CI
 
-`.github/workflows/build.yml`:类型检查(`tsc --noEmit`)作为门禁,通过后构建 linux/amd64 + linux/arm64 多架构镜像并推送 ghcr.io。触发条件:push `main`(滚动标签)或 push `v*` tag(版本标签)。
+`.github/workflows/build.yml`:类型检查(`tsc --noEmit`)与测试(`npm test`)作为门禁,通过后构建 linux/amd64 + linux/arm64 多架构镜像并推送 ghcr.io。触发条件:push `main`(滚动标签)或 push `v*` tag(版本标签)。
